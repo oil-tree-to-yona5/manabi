@@ -1585,6 +1585,11 @@
     <div class="title">漢字の書き<span>とり</span></div>
     <div class="subtitle">がくねんを えらんでね</div>
 
+    <div class="mode-toggle">
+      <button class="mode-btn active" id="modeNormalBtnKw">つうじょう</button>
+      <button class="mode-btn" id="modeReviewBtnKw">復習（まちがえた問題）</button>
+    </div>
+
     <div class="grade-select">
       <button class="grade-btn" data-lockid="kanji1" data-grade="1" data-base="1年生の漢字">1年生の漢字</button>
       <button class="grade-btn" data-lockid="kanji2" data-grade="2" data-base="2年生の漢字">2年生の漢字</button>
@@ -2955,11 +2960,12 @@
           1: Array.isArray(parsed['1']) ? parsed['1'] : [],
           2: Array.isArray(parsed['2']) ? parsed['2'] : [],
           3: Array.isArray(parsed['3']) ? parsed['3'] : [],
-          extra: Array.isArray(parsed['extra']) ? parsed['extra'] : []
+          extra: Array.isArray(parsed['extra']) ? parsed['extra'] : [],
+          akaneko: Array.isArray(parsed['akaneko']) ? parsed['akaneko'] : []
         };
       }
     } catch(e){}
-    return { 1: [], 2: [], 3: [], extra: [] };
+    return { 1: [], 2: [], 3: [], extra: [], akaneko: [] };
   }
   function saveMissed(m){
     try {
@@ -2985,6 +2991,48 @@
       list.splice(i, 1);
       saveMissed(missedWords);
     }
+  }
+
+  var MISSED_KEY_KW = 'kanjiWriteMissedWords';
+  function loadMissedKw(){
+    try {
+      var v = window.localStorage.getItem(MISSED_KEY_KW);
+      var parsed = v ? JSON.parse(v) : null;
+      if(parsed && typeof parsed === 'object'){
+        return {
+          '3': Array.isArray(parsed['3']) ? parsed['3'] : [],
+          '3sentence': Array.isArray(parsed['3sentence']) ? parsed['3sentence'] : []
+        };
+      }
+    } catch(e){}
+    return { '3': [], '3sentence': [] };
+  }
+  function saveMissedKw(m){
+    try {
+      window.localStorage.setItem(MISSED_KEY_KW, JSON.stringify(m));
+    } catch(e){}
+  }
+  var missedWordsKw = loadMissedKw();
+  function addMissedKw(grade, word){
+    var list = missedWordsKw[grade];
+    if(!list) return;
+    if(list.indexOf(word) === -1){
+      list.push(word);
+      saveMissedKw(missedWordsKw);
+    }
+  }
+  function removeMissedKw(grade, word){
+    var list = missedWordsKw[grade];
+    if(!list) return;
+    var i = list.indexOf(word);
+    if(i !== -1){
+      list.splice(i, 1);
+      saveMissedKw(missedWordsKw);
+    }
+  }
+  function missedCountKw(grade){
+    var list = missedWordsKw[grade];
+    return list ? list.length : 0;
   }
 
   var WORD_STATS_KEY = 'kanjiQuizWordStats';
@@ -5172,6 +5220,8 @@
   var kwLastEntry = null;
   var kwCurrentSplit = null;
   var kwCurrentGrade = '3';
+  var kwIsReviewSession = false;
+  var kwTitleMode = 'normal';
   var kwDrawing = false;
   var kwHasInk = false;
   var kwQuestionNum = 1;
@@ -5199,8 +5249,17 @@
     return KANJI_POOL_G3;
   }
 
+  function kwEntryWord(entry){
+    return kwCurrentGrade === '3sentence' ? entry.word : entry[0];
+  }
+
   function kwPickEntry(){
     var pool = kwGetPool();
+    if(kwIsReviewSession){
+      var missedList = missedWordsKw[kwCurrentGrade] || [];
+      var filtered = pool.filter(function(e){ return missedList.indexOf(kwEntryWord(e)) !== -1; });
+      if(filtered.length > 0) pool = filtered;
+    }
     var entry;
     do {
       entry = pool[Math.floor(Math.random() * pool.length)];
@@ -5423,11 +5482,13 @@
       }
       kwFeedback.textContent = msg;
       kwFeedback.className = 'feedback ok';
+      if(kwIsReviewSession) removeMissedKw(kwCurrentGrade, wordKey);
     } else {
       correctCount = 0;
       saveCorrectCount(correctCount);
       kwFeedback.textContent = 'おしい！（' + score + 'てん） せいかいは ' + answerLine;
       kwFeedback.className = 'feedback ng';
+      addMissedKw(kwCurrentGrade, wordKey);
     }
 
     kwDoneBtn.classList.add('hidden');
@@ -5445,7 +5506,8 @@
       var base = btn.getAttribute('data-base');
       if(!base) return;
       var gradeAttr = btn.getAttribute('data-grade');
-      btn.innerHTML = escapeHtml(base) + streakBadgeHtml(btn, 'kanji:write' + gradeAttr);
+      var label = (kwTitleMode === 'review') ? (base + '（' + missedCountKw(gradeAttr) + '問）') : base;
+      btn.innerHTML = escapeHtml(label) + streakBadgeHtml(btn, 'kanji:write' + gradeAttr);
     });
   }
 
@@ -5782,6 +5844,8 @@
   var hubBackBtnKw = document.getElementById('hubBackBtnKw');
   var gradeBtnsKw = document.querySelectorAll('#kanjiWriteTitleScreen .grade-btn');
   var titleStatusKw = document.getElementById('titleStatusKw');
+  var modeNormalBtnKw = document.getElementById('modeNormalBtnKw');
+  var modeReviewBtnKw = document.getElementById('modeReviewBtnKw');
   var kwGameScreen = document.getElementById('kwGameScreen');
   var kwExitBtn = document.getElementById('kwExitBtn');
   var kwGradeSubtitle = document.getElementById('kwGradeSubtitle');
@@ -7444,6 +7508,20 @@
     hubScreen.classList.remove('hidden');
     titleStatusKw.textContent = '';
   });
+  modeNormalBtnKw.addEventListener('click', function(){
+    kwTitleMode = 'normal';
+    modeNormalBtnKw.classList.add('active');
+    modeReviewBtnKw.classList.remove('active');
+    titleStatusKw.textContent = '';
+    refreshGradeButtonLabelsKw();
+  });
+  modeReviewBtnKw.addEventListener('click', function(){
+    kwTitleMode = 'review';
+    modeReviewBtnKw.classList.add('active');
+    modeNormalBtnKw.classList.remove('active');
+    titleStatusKw.textContent = '';
+    refreshGradeButtonLabelsKw();
+  });
   gradeBtnsKw.forEach(function(btn){
     btn.addEventListener('click', function(){
       var lockId = btn.getAttribute('data-lockid');
@@ -7456,9 +7534,18 @@
         titleStatusKw.textContent = '📘 この学年の書きとりはまだ準備中です。もうしばらくお待ちください。';
         return;
       }
+      if(kwTitleMode === 'review'){
+        if(missedCountKw(grade) === 0){
+          titleStatusKw.textContent = '復習する問題はまだありません';
+          return;
+        }
+        kwIsReviewSession = true;
+      } else {
+        kwIsReviewSession = false;
+      }
       titleStatusKw.textContent = '';
       kwCurrentGrade = grade;
-      kwGradeSubtitle.textContent = btn.getAttribute('data-base') + '・書きとり';
+      kwGradeSubtitle.textContent = btn.getAttribute('data-base') + (kwIsReviewSession ? '・復習' : '・書きとり');
       kwQuestionNum = 1;
       kanjiWriteTitleScreen.classList.add('hidden');
       kwGameScreen.classList.remove('hidden');
