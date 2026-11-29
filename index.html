@@ -1565,6 +1565,7 @@
       <button class="grade-btn" data-lockid="g6" data-grade="6" data-base="6年生の漢字">6年生の漢字</button>
       <button class="grade-btn" data-lockid="yoji" data-grade="yoji" data-base="四字熟語">四字熟語</button>
       <button class="grade-btn extra-btn" data-lockid="kanjiExtra" data-grade="extra" data-base="🔥 エクストラ">🔥 エクストラ</button>
+      <button class="grade-btn" data-lockid="kanji3" data-grade="akaneko" data-base="あかねこ">あかねこ</button>
     </div>
     <div class="title-status" id="titleStatus"></div>
   </div>
@@ -3321,6 +3322,7 @@
     if(grade === 5) return KANJI_POOL_G5;
     if(grade === 6) return KANJI_POOL_G6;
     if(grade === 'yoji') return KANJI_POOL_YOJI;
+    if(grade === 'akaneko') return KANJI_POOL_AKANEKO;
     return KANJI_POOL_G3;
   }
 
@@ -5155,6 +5157,10 @@
     { before: 'のこり物には', word: '福', after: 'がある。', reading: 'ふく' },
   ];
 
+  var KANJI_POOL_AKANEKO = KANJI_POOL_G3_SENTENCES.map(function(e){
+    return [e.word, e.reading, e.before, e.after];
+  });
+
   var KW_CELL_MAX = 190;
   var KW_CELL_MIN = 70;
   var KW_CELL_BASE = 130;
@@ -5489,12 +5495,18 @@
   function buildQuestionObjects(entries, pool, cfg){
     var specialChance = (cfg && typeof cfg.specialQuizProb === 'number') ? cfg.specialQuizProb : 20;
     return entries.map(function(entry){
-      return {
+      var q = {
         word: entry[0],
         answer: entry[1],
         choices: buildChoices(entry[1], pool),
         special: Math.random()*100 < specialChance
       };
+      if(entry[2] !== undefined){
+        q.subject = 'akaneko';
+        q.sentenceBefore = entry[2];
+        q.sentenceAfter = entry[3];
+      }
+      return q;
     });
   }
 
@@ -6252,6 +6264,10 @@
         problemEl.textContent = q.displayWord;
         speakBtn.classList.remove('hidden');
         speakWord(q.displayFullWord, 'ja-JP');
+      } else if(q.subject === 'akaneko'){
+        illustrationEl.classList.add('hidden');
+        problemEl.innerHTML = escapeHtml(q.sentenceBefore) + '<u>' + escapeHtml(q.word) + '</u>' + escapeHtml(q.sentenceAfter);
+        speakBtn.classList.add('hidden');
       } else {
         illustrationEl.classList.add('hidden');
         problemEl.textContent = q.word;
@@ -7147,7 +7163,8 @@
     5: '小学5年生の漢字・読み方選択式',
     6: '小学6年生の漢字・読み方選択式',
     'yoji': '四字熟語・読み方選択式',
-    'extra': 'エクストラ（最難関）・読み方選択式'
+    'extra': 'エクストラ（最難関）・読み方選択式',
+    'akaneko': 'あかねこ・読み方選択式'
   };
   var REVIEW_LABELS = {
     1: '小学1年生の復習モード',
@@ -7157,7 +7174,8 @@
     5: '小学5年生の復習モード',
     6: '小学6年生の復習モード',
     'yoji': '四字熟語の復習モード',
-    'extra': 'エクストラの復習モード'
+    'extra': 'エクストラの復習モード',
+    'akaneko': 'あかねこの復習モード'
   };
 
   var GRADE_LABELS_EN = {
